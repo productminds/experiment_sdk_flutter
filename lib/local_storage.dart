@@ -23,9 +23,7 @@ class LocalStorage {
         _prefixesSet.add(namespace);
       } catch (e) {
         if (kDebugMode) {
-          debugPrint(
-            '[LocalStorage] Skipping setPrefix("$namespace")',
-          );
+          debugPrint('[LocalStorage] Skipping setPrefix("$namespace")');
         }
       }
     }
@@ -59,7 +57,35 @@ class LocalStorage {
     for (String key in keys) {
       dynamic value = prefs.get(key);
 
-      newMap[key] = ExperimentVariant.fromMap(jsonDecode(value));
+      if (value is String) {
+        // Validation: verify if string looks like a JSON object to prevent FormatException
+        // The error "Unexpected character (at character 1) en" indicates non-JSON strings (like 'en') are present.
+        if (!value.trim().startsWith('{')) {
+          if (kDebugMode) {
+            debugPrint('[LocalStorage] Skipping non-JSON value for key: $key');
+          }
+          continue;
+        }
+
+        try {
+          final decoded = jsonDecode(value);
+          if (decoded is Map<String, dynamic>) {
+            newMap[key] = ExperimentVariant.fromMap(decoded);
+          } else {
+            if (kDebugMode) {
+              debugPrint('[LocalStorage] Key $key ignored: Not a JSON Map');
+            }
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('[LocalStorage] Failed to decode key $key: $e');
+          }
+        }
+      } else {
+        if (kDebugMode) {
+          debugPrint('[LocalStorage] Key $key ignored: Not a String');
+        }
+      }
     }
 
     map = newMap;
@@ -76,8 +102,9 @@ class LocalStorage {
 
   static _getNamespace(String apiKey) {
     final apiKeyToSubstring = apiKey.length > 6 ? apiKey : 'default-api-key';
-    String shortApiKey =
-        apiKeyToSubstring.substring(apiKeyToSubstring.length - 6);
+    String shortApiKey = apiKeyToSubstring.substring(
+      apiKeyToSubstring.length - 6,
+    );
 
     return 'ampli-$shortApiKey';
   }
